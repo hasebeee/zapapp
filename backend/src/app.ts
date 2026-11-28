@@ -17,6 +17,8 @@ import devicesRouter from './routes/devices';
 import giftsRouter from './routes/gifts';
 import packagesRouter from './routes/packages';
 import locationRulesRouter from './routes/locationRules';
+import locationExclusionsRouter from './routes/locationExclusions';
+import locationPausesRouter from './routes/locationPauses';
 
 dotenv.config();
 
@@ -109,6 +111,8 @@ app.use('/devices', devicesRouter);
 app.use('/gifts', giftsRouter);
 app.use('/packages', packagesRouter);
 app.use('/location_rules', locationRulesRouter);
+app.use('/location_exclusions', locationExclusionsRouter);
+app.use('/location_pauses', locationPausesRouter);
 
 // 404ハンドラ
 app.use((_req, res) => {

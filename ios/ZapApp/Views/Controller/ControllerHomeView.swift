@@ -4,6 +4,7 @@ struct ControllerHomeView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var relationships: [Relationship] = []
+    @State private var pauseRequests: [LocationPauseRequest] = []
     @State private var isLoading: Bool = false
     @State private var errorMessage: String? = nil
 
@@ -70,15 +71,23 @@ struct ControllerHomeView: View {
     }
 
     private var relationshipList: some View {
-        List(ownerRelationships) { relationship in
-            NavigationLink {
-                OwnerTaskListView(
-                    ownerUserId: relationship.ownerUserId,
-                    ownerName: ownerDisplayName(for: relationship)
-                )
-            } label: {
-                RelationshipRowView(relationship: relationship,
-                                    myUserId: appState.dbUserId ?? "")
+        List {
+            ControllerPauseRequestsSection(requests: pauseRequests) {
+                await loadPauseRequests()
+            }
+
+            Section {
+                ForEach(ownerRelationships) { relationship in
+                    NavigationLink {
+                        OwnerTaskListView(
+                            ownerUserId: relationship.ownerUserId,
+                            ownerName: ownerDisplayName(for: relationship)
+                        )
+                    } label: {
+                        RelationshipRowView(relationship: relationship,
+                                            myUserId: appState.dbUserId ?? "")
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -105,6 +114,16 @@ struct ControllerHomeView: View {
             relationships = try await APIClient.shared.getRelationships()
         } catch {
             errorMessage = error.localizedDescription
+        }
+        await loadPauseRequests()
+    }
+
+    /// 場所でZapの停止申請（失敗しても監視一覧は出したいのでエラー表示はしない）
+    private func loadPauseRequests() async {
+        do {
+            pauseRequests = try await APIClient.shared.getIncomingPauseRequests()
+        } catch {
+            print("[ControllerHomeView] Failed to load pause requests: \(error)")
         }
     }
 }

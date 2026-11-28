@@ -229,3 +229,81 @@ CREATE TABLE IF NOT EXISTS location_presences (
 
 CREATE INDEX IF NOT EXISTS idx_location_presences_rule ON location_presences(rule_id);
 CREATE INDEX IF NOT EXISTS idx_location_presences_status ON location_presences(status);
+
+-- ──────────────────────────────────────────────
+-- 場所でZap：コンビニ自動検出・Zap前の通知
+--   kind = 'place'            : 地図で登録した場所（ジオフェンスで検知）
+--   kind = 'convenience_store': 立ち止まった場所がコンビニなら自動で対象にする（1ユーザー1件）
+--                               座標・半径は持たず、滞在ごとに店舗を location_presences に記録する
+--   notify_before_minutes     : Zapの何分前に予告通知するか（0 = 通知しない）
+-- ──────────────────────────────────────────────
+ALTER TABLE location_rules ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'place';
+ALTER TABLE location_rules ADD COLUMN IF NOT EXISTS notify_before_minutes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE location_rules ALTER COLUMN latitude DROP NOT NULL;
+ALTER TABLE location_rules ALTER COLUMN longitude DROP NOT NULL;
+ALTER TABLE location_rules ALTER COLUMN radius_meters DROP NOT NULL;
+
+ALTER TABLE location_rules DROP CONSTRAINT IF EXISTS location_rules_kind_check;
+ALTER TABLE location_rules ADD CONSTRAINT location_rules_kind_check CHECK (kind IN ('place', 'convenience_store'));
+ALTER TABLE location_rules DROP CONSTRAINT IF EXISTS location_rules_place_coords_check;
+ALTER TABLE location_rules ADD CONSTRAINT location_rules_place_coords_check
+  CHECK (kind <> 'place' OR (latitude IS NOT NULL AND longitude IS NOT NULL AND radius_meters IS NOT NULL));
+ALTER TABLE location_rules DROP CONSTRAINT IF EXISTS location_rules_notify_before_check;
+ALTER TABLE location_rules ADD CONSTRAINT location_rules_notify_before_check
+  CHECK (notify_before_minutes >= 0 AND (notify_before_minutes = 0 OR notify_before_minutes < dwell_minutes));
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_location_rules_one_convenience
+  ON location_rules(owner_user_id) WHERE kind = 'convenience_store';
+
+-- コンビニ自動検出の滞在では、どの店舗かを記録する（Zap前の位置確認に使う）
+ALTER TABLE location_presences ADD COLUMN IF NOT EXISTS place_name TEXT;
+ALTER TABLE location_presences ADD COLUMN IF NOT EXISTS place_latitude DOUBLE PRECISION;
+ALTER TABLE location_presences ADD COLUMN IF NOT EXISTS place_longitude DOUBLE PRECISION;
+-- Zap前の予告通知を送った時刻
+ALTER TABLE location_presences ADD COLUMN IF NOT EXISTS warned_at TIMESTAMPTZ;
+
+-- ──────────────────────────────────────────────
+-- location_exclusions
+-- 除外エリア（自宅など）。この範囲内のコンビニは自動検出の対象にしない
+-- ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS location_exclusions (
+  id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  owner_user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title           TEXT NOT NULL,
+  latitude        DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude       DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+  radius_meters   INTEGER NOT NULL CHECK (radius_meters BETWEEN 50 AND 1000),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_location_exclusions_owner ON location_exclusions(owner_user_id);
+
+-- ──────────────────────────────────────────────
+-- location_pause_requests
+-- 場所でZapの一時停止。本人が監視者に申請し、監視者が発行したパスワードを
+-- 本人が入力すると、その時から duration_minutes の間 停止する
+--   pending   : 申請中（監視者の対応待ち）
+--   issued    : 監視者がパスワードを発行した（本人の入力待ち）
+--   used      : パスワードが入力され停止した（starts_at〜ends_at が停止期間）
+--   denied    : 監視者が却下した
+--   cancelled : 本人が取り消した
+--   expired   : 期限切れ、またはパスワードを規定回数間違えた
+-- ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS location_pause_requests (
+  id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  owner_user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  controller_user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  duration_minutes    INTEGER NOT NULL CHECK (duration_minutes BETWEEN 10 AND 10080),
+  reason              TEXT,
+  status              TEXT NOT NULL CHECK (status IN ('pending', 'issued', 'used', 'denied', 'cancelled', 'expired')) DEFAULT 'pending',
+  code                TEXT,
+  code_expires_at     TIMESTAMPTZ,
+  failed_attempts     INTEGER NOT NULL DEFAULT 0,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  responded_at        TIMESTAMPTZ,
+  starts_at           TIMESTAMPTZ,
+  ends_at             TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_location_pause_requests_owner ON location_pause_requests(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_location_pause_requests_controller ON location_pause_requests(controller_user_id);

@@ -44,10 +44,14 @@ final class AppState: ObservableObject {
 
     private static let controllerPushTypes: Set<String> = [
         "task_created", "task_controller_assigned", "ready_to_zap", "ready_to_rezap", "gift_received",
+        "pause_requested",
     ]
 
     /// 「場所でZap」の通知はタスクと関係ないのでタブのバッジに数えない
-    private static let locationPushTypes: Set<String> = ["location_check", "location_zapped"]
+    private static let locationPushTypes: Set<String> = [
+        "location_check", "location_warning", "location_zapped",
+        "pause_code_issued", "pause_denied", "pause_started", "pause_ended",
+    ]
 
     // MARK: - Init
 

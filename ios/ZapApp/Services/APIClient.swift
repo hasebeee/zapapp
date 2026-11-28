@@ -417,38 +417,70 @@ final class APIClient {
         return try await perform(req)
     }
 
+    /// 地図で選んだ場所を登録する
     func createLocationRule(
         title: String,
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
-        dwellMinutes: Int
+        dwellMinutes: Int,
+        notifyBeforeMinutes: Int
     ) async throws -> LocationRule {
         let req = try await authorizedRequest(path: "/location_rules", method: "POST")
         let body = CreateLocationRuleBody(
+            kind: LocationRule.Kind.place.rawValue,
             title: title,
             latitude: latitude,
             longitude: longitude,
             radiusMeters: radiusMeters,
-            dwellMinutes: dwellMinutes
+            dwellMinutes: dwellMinutes,
+            notifyBeforeMinutes: notifyBeforeMinutes
+        )
+        return try await perform(req, body: body)
+    }
+
+    /// コンビニ自動検出を有効にする
+    func createConvenienceStoreRule(dwellMinutes: Int, notifyBeforeMinutes: Int) async throws -> LocationRule {
+        let req = try await authorizedRequest(path: "/location_rules", method: "POST")
+        let body = CreateLocationRuleBody(
+            kind: LocationRule.Kind.convenienceStore.rawValue,
+            title: nil,
+            latitude: nil,
+            longitude: nil,
+            radiusMeters: nil,
+            dwellMinutes: dwellMinutes,
+            notifyBeforeMinutes: notifyBeforeMinutes
         )
         return try await perform(req, body: body)
     }
 
     private struct CreateLocationRuleBody: Encodable {
-        let title: String
-        let latitude: Double
-        let longitude: Double
-        let radiusMeters: Int
+        let kind: String
+        let title: String?
+        let latitude: Double?
+        let longitude: Double?
+        let radiusMeters: Int?
         let dwellMinutes: Int
+        let notifyBeforeMinutes: Int
 
         enum CodingKeys: String, CodingKey {
+            case kind
             case title
             case latitude
             case longitude
-            case radiusMeters = "radius_meters"
-            case dwellMinutes = "dwell_minutes"
+            case radiusMeters        = "radius_meters"
+            case dwellMinutes        = "dwell_minutes"
+            case notifyBeforeMinutes = "notify_before_minutes"
         }
+    }
+
+    /// 滞在時間・予告通知の変更
+    func updateLocationRule(ruleId: String, dwellMinutes: Int, notifyBeforeMinutes: Int) async throws -> LocationRule {
+        let req = try await authorizedRequest(path: "/location_rules/\(ruleId)", method: "PATCH")
+        return try await perform(req, body: [
+            "dwell_minutes": dwellMinutes,
+            "notify_before_minutes": notifyBeforeMinutes,
+        ])
     }
 
     func deleteLocationRule(ruleId: String) async throws {
@@ -462,7 +494,32 @@ final class APIClient {
         try await performVoid(req)
     }
 
-    /// ジオフェンスから出た
+    /// 立ち止まった場所がコンビニだった（座標は店舗の位置、到着時刻は iOS が記録した時刻）
+    func enterConvenienceStore(ruleId: String, placeName: String, latitude: Double, longitude: Double, arrivedAt: Date) async throws {
+        let req = try await authorizedRequest(path: "/location_rules/\(ruleId)/enter", method: "POST")
+        try await performVoid(req, body: EnterConvenienceStoreBody(
+            placeName: placeName,
+            latitude: latitude,
+            longitude: longitude,
+            arrivedAt: arrivedAt
+        ))
+    }
+
+    private struct EnterConvenienceStoreBody: Encodable {
+        let placeName: String
+        let latitude: Double
+        let longitude: Double
+        let arrivedAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case placeName = "place_name"
+            case latitude
+            case longitude
+            case arrivedAt = "arrived_at"
+        }
+    }
+
+    /// 場所から出た
     func exitLocation(ruleId: String) async throws {
         let req = try await authorizedRequest(path: "/location_rules/\(ruleId)/exit", method: "POST")
         try await performVoid(req)
@@ -472,5 +529,103 @@ final class APIClient {
     func confirmLocation(ruleId: String, inside: Bool) async throws {
         let req = try await authorizedRequest(path: "/location_rules/\(ruleId)/confirm", method: "POST")
         try await performVoid(req, body: ["inside": inside])
+    }
+
+    // MARK: - Location Exclusion APIs
+
+    func getLocationExclusions() async throws -> [LocationExclusion] {
+        let req = try await authorizedRequest(path: "/location_exclusions")
+        return try await perform(req)
+    }
+
+    func createLocationExclusion(title: String, latitude: Double, longitude: Double, radiusMeters: Int) async throws -> LocationExclusion {
+        let req = try await authorizedRequest(path: "/location_exclusions", method: "POST")
+        return try await perform(req, body: CreateLocationExclusionBody(
+            title: title,
+            latitude: latitude,
+            longitude: longitude,
+            radiusMeters: radiusMeters
+        ))
+    }
+
+    private struct CreateLocationExclusionBody: Encodable {
+        let title: String
+        let latitude: Double
+        let longitude: Double
+        let radiusMeters: Int
+
+        enum CodingKeys: String, CodingKey {
+            case title
+            case latitude
+            case longitude
+            case radiusMeters = "radius_meters"
+        }
+    }
+
+    func deleteLocationExclusion(exclusionId: String) async throws {
+        let req = try await authorizedRequest(path: "/location_exclusions/\(exclusionId)", method: "DELETE")
+        try await performVoid(req)
+    }
+
+    // MARK: - Location Pause APIs
+
+    /// 自分が出した停止申請（パスワードは含まれない）
+    func getMyPauseRequests() async throws -> [LocationPauseRequest] {
+        let req = try await authorizedRequest(path: "/location_pauses/mine")
+        return try await perform(req)
+    }
+
+    /// 自分宛ての停止申請（監視者。発行済みならパスワード付き）
+    func getIncomingPauseRequests() async throws -> [LocationPauseRequest] {
+        let req = try await authorizedRequest(path: "/location_pauses/incoming")
+        return try await perform(req)
+    }
+
+    func requestPause(controllerUserId: String, durationMinutes: Int, reason: String?) async throws -> LocationPauseRequest {
+        let req = try await authorizedRequest(path: "/location_pauses", method: "POST")
+        return try await perform(req, body: RequestPauseBody(
+            controllerUserId: controllerUserId,
+            durationMinutes: durationMinutes,
+            reason: reason
+        ))
+    }
+
+    private struct RequestPauseBody: Encodable {
+        let controllerUserId: String
+        let durationMinutes: Int
+        let reason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case controllerUserId = "controller_user_id"
+            case durationMinutes  = "duration_minutes"
+            case reason
+        }
+    }
+
+    func cancelPauseRequest(id: String) async throws {
+        let req = try await authorizedRequest(path: "/location_pauses/\(id)/cancel", method: "POST")
+        try await performVoid(req)
+    }
+
+    func issuePauseCode(id: String) async throws -> LocationPauseRequest {
+        let req = try await authorizedRequest(path: "/location_pauses/\(id)/issue", method: "POST")
+        return try await perform(req)
+    }
+
+    func denyPauseRequest(id: String) async throws {
+        let req = try await authorizedRequest(path: "/location_pauses/\(id)/deny", method: "POST")
+        try await performVoid(req)
+    }
+
+    /// 監視者から聞いたパスワードを入力して停止を始める
+    func redeemPauseCode(id: String, code: String) async throws -> LocationPauseRequest {
+        let req = try await authorizedRequest(path: "/location_pauses/\(id)/redeem", method: "POST")
+        return try await perform(req, body: ["code": code])
+    }
+
+    /// 停止を早めに終える
+    func endPause(id: String) async throws {
+        let req = try await authorizedRequest(path: "/location_pauses/\(id)/end", method: "POST")
+        try await performVoid(req)
     }
 }

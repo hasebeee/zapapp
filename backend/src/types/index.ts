@@ -154,14 +154,20 @@ export interface PendingJudgmentTaskRow extends TaskRow {
   owner_display_name: string;
 }
 
+export type LocationRuleKind = 'place' | 'convenience_store';
+
 export interface LocationRuleRow {
   id: string;
   owner_user_id: string;
+  kind: LocationRuleKind;
   title: string;
-  latitude: number;
-  longitude: number;
-  radius_meters: number;
+  /** kind = 'place' のみ。convenience_store は null */
+  latitude: number | null;
+  longitude: number | null;
+  radius_meters: number | null;
   dwell_minutes: number;
+  /** Zapの何分前に予告通知するか（0 = 通知しない） */
+  notify_before_minutes: number;
   created_at: Date;
 }
 
@@ -180,4 +186,44 @@ export interface LocationPresenceRow {
   entered_at: Date;
   check_sent_at: Date | null;
   exited_at: Date | null;
+  /** コンビニ自動検出の滞在のみ：検出した店舗 */
+  place_name: string | null;
+  place_latitude: number | null;
+  place_longitude: number | null;
+  warned_at: Date | null;
+}
+
+export interface LocationExclusionRow {
+  id: string;
+  owner_user_id: string;
+  title: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  created_at: Date;
+}
+
+export type LocationPauseStatus =
+  | 'pending'
+  | 'issued'
+  | 'used'
+  | 'denied'
+  | 'cancelled'
+  | 'expired';
+
+export interface LocationPauseRequestRow {
+  id: string;
+  owner_user_id: string;
+  controller_user_id: string;
+  duration_minutes: number;
+  reason: string | null;
+  status: LocationPauseStatus;
+  /** 監視者にだけ返す。本人向けのレスポンスには含めない */
+  code: string | null;
+  code_expires_at: Date | null;
+  failed_attempts: number;
+  created_at: Date;
+  responded_at: Date | null;
+  starts_at: Date | null;
+  ends_at: Date | null;
 }

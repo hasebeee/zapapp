@@ -2,6 +2,8 @@ import cron from 'node-cron';
 import pool from '../db';
 import { sendPush } from '../push';
 import { DeviceRow, LocationPresenceRow, TaskRow } from '../types';
+import { STORE_CONFIRM_RADIUS_METERS } from '../geo';
+import { placeLabel } from '../routes/locationRules';
 
 // ──────────────────────────────────────────────
 // ジョブ1：scheduled → readyToZap（毎分）
@@ -184,19 +186,93 @@ async function sendReminderNotifications(): Promise<void> {
 }
 
 // ──────────────────────────────────────────────
-// ジョブ4：場所の滞在確認（毎分）
+// 滞在時間をカウントしてよい滞在と、カウントの起点。
+// 一時停止中の本人の滞在は対象外にし、停止が明けた後は停止明けの時刻から数え直す
+// ──────────────────────────────────────────────
+const COUNTABLE_PRESENCES = `
+  countable AS (
+    SELECT p.id,
+           GREATEST(p.entered_at, COALESCE(
+             (SELECT MAX(lp.ends_at) FROM location_pause_requests lp
+               WHERE lp.owner_user_id = p.owner_user_id AND lp.status = 'used' AND lp.ends_at <= NOW()),
+             p.entered_at)) AS counted_from
+    FROM location_presences p
+    WHERE p.status = 'inside'
+      AND NOT EXISTS (
+        SELECT 1 FROM location_pause_requests lp
+        WHERE lp.owner_user_id = p.owner_user_id AND lp.status = 'used'
+          AND lp.starts_at <= NOW() AND lp.ends_at > NOW()
+      )
+  )`;
+
+// ──────────────────────────────────────────────
+// ジョブ4：Zap前の予告通知（毎分）
+// 「Zapの何分前に通知」を設定している場所で、その時刻になった滞在に予告を送る
+// ──────────────────────────────────────────────
+async function sendStayWarnings(): Promise<void> {
+  try {
+    const result = await pool.query<LocationPresenceRow & { title: string; dwell_minutes: number; counted_from: Date }>(
+      `WITH ${COUNTABLE_PRESENCES}
+       UPDATE location_presences p
+       SET warned_at = NOW()
+       FROM countable c, location_rules r
+       WHERE p.id = c.id
+         AND p.rule_id = r.id
+         AND p.warned_at IS NULL
+         AND r.notify_before_minutes > 0
+         AND c.counted_from + (r.dwell_minutes - r.notify_before_minutes) * INTERVAL '1 minute' <= NOW()
+       RETURNING p.*, r.title, r.dwell_minutes, c.counted_from`
+    );
+
+    for (const presence of result.rows) {
+      // 到着の検知が遅れて届いた場合などは、予告の時刻を過ぎていることがあるので実際の残り時間を出す
+      const zapAt = presence.counted_from.getTime() + presence.dwell_minutes * 60 * 1000;
+      const remainingMinutes = Math.ceil((zapAt - Date.now()) / 60000);
+      if (remainingMinutes <= 0) continue;
+
+      try {
+        const devicesResult = await pool.query<DeviceRow>(
+          `SELECT * FROM devices WHERE user_id = $1`,
+          [presence.owner_user_id]
+        );
+        await Promise.all(
+          devicesResult.rows.map((device) =>
+            sendPush(
+              device,
+              {
+                title: `⏰ あと${remainingMinutes}分でZapされます`,
+                body: `「${placeLabel(presence, presence)}」に滞在中です。離れればZapされません`,
+              },
+              { ruleId: presence.rule_id, type: 'location_warning' }
+            ).catch((err) => {
+              console.error(`[cron] Location warning push failed for device ${device.id}:`, err);
+            })
+          )
+        );
+      } catch (err) {
+        console.error(`[cron] Location warning push error for presence=${presence.id}:`, err);
+      }
+    }
+  } catch (err) {
+    console.error('[cron] sendStayWarnings error:', err);
+  }
+}
+
+// ──────────────────────────────────────────────
+// ジョブ5：場所の滞在確認（毎分）
 // 滞在時間に到達した inside を confirming にし、端末に現在地の確認を依頼する。
 // 端末から /location_rules/:id/confirm で「まだ中にいる」と返ってきたらZapする
 // ──────────────────────────────────────────────
 async function requestStayConfirmations(): Promise<void> {
   try {
     const result = await pool.query<LocationPresenceRow & { title: string; dwell_minutes: number }>(
-      `UPDATE location_presences p
+      `WITH ${COUNTABLE_PRESENCES}
+       UPDATE location_presences p
        SET status = 'confirming', check_sent_at = NOW()
-       FROM location_rules r
-       WHERE p.rule_id = r.id
-         AND p.status = 'inside'
-         AND p.entered_at + r.dwell_minutes * INTERVAL '1 minute' <= NOW()
+       FROM countable c, location_rules r
+       WHERE p.id = c.id
+         AND p.rule_id = r.id
+         AND c.counted_from + r.dwell_minutes * INTERVAL '1 minute' <= NOW()
        RETURNING p.*, r.title, r.dwell_minutes`
     );
 
@@ -205,6 +281,14 @@ async function requestStayConfirmations(): Promise<void> {
     console.log(`[cron] Requesting stay confirmation for ${result.rowCount} presence(s)`);
 
     for (const presence of result.rows) {
+      // コンビニ自動検出はジオフェンスを持たないので、判定に使う店舗の位置を端末に渡す
+      const data: Record<string, string> = { ruleId: presence.rule_id, type: 'location_check' };
+      if (presence.place_latitude !== null && presence.place_longitude !== null) {
+        data.placeLatitude = String(presence.place_latitude);
+        data.placeLongitude = String(presence.place_longitude);
+        data.placeRadius = String(STORE_CONFIRM_RADIUS_METERS);
+      }
+
       try {
         // 位置の確認ができるのは iOS アプリのみ
         const devicesResult = await pool.query<DeviceRow>(
@@ -217,10 +301,10 @@ async function requestStayConfirmations(): Promise<void> {
             sendPush(
               device,
               {
-                title: `📍 「${presence.title}」に${presence.dwell_minutes}分滞在しています`,
+                title: `📍 「${placeLabel(presence, presence)}」に${presence.dwell_minutes}分滞在しています`,
                 body: 'まだその場所にいる場合はZapされます',
               },
-              { ruleId: presence.rule_id, type: 'location_check' },
+              data,
               { contentAvailable: true }
             ).catch((err) => {
               console.error(`[cron] Location check push failed for device ${device.id}:`, err);
@@ -237,7 +321,7 @@ async function requestStayConfirmations(): Promise<void> {
 }
 
 // ──────────────────────────────────────────────
-// ジョブ5：滞在確認のタイムアウト（毎分）
+// ジョブ6：滞在確認のタイムアウト（毎分）
 // 確認に3分応答がなければ（電源オフ・機内モードなど）離れた扱いにする
 // ──────────────────────────────────────────────
 async function expireStayConfirmations(): Promise<void> {
@@ -256,6 +340,37 @@ async function expireStayConfirmations(): Promise<void> {
 }
 
 // ──────────────────────────────────────────────
+// ジョブ7：終わった滞在の記録を削除（毎分）
+// 訪れた店舗の履歴を溜めないよう、退出から7日経ったものは消す
+// ──────────────────────────────────────────────
+async function purgeOldPresences(): Promise<void> {
+  try {
+    await pool.query(
+      `DELETE FROM location_presences WHERE exited_at < NOW() - INTERVAL '7 days'`
+    );
+  } catch (err) {
+    console.error('[cron] purgeOldPresences error:', err);
+  }
+}
+
+// ──────────────────────────────────────────────
+// ジョブ8：一時停止の申請の期限切れ（毎分）
+// 監視者が24時間対応しなかった申請と、有効期限が切れたパスワードを無効にする
+// ──────────────────────────────────────────────
+async function expirePauseRequests(): Promise<void> {
+  try {
+    await pool.query(
+      `UPDATE location_pause_requests
+       SET status = 'expired'
+       WHERE (status = 'pending' AND created_at <= NOW() - INTERVAL '24 hours')
+          OR (status = 'issued' AND code_expires_at <= NOW())`
+    );
+  } catch (err) {
+    console.error('[cron] expirePauseRequests error:', err);
+  }
+}
+
+// ──────────────────────────────────────────────
 // cronジョブ起動
 // ──────────────────────────────────────────────
 export function startCronJobs(): void {
@@ -264,7 +379,10 @@ export function startCronJobs(): void {
     await expireAckDeadlines();
     await sendReminderNotifications();
     await expireStayConfirmations();
+    await sendStayWarnings();
     await requestStayConfirmations();
+    await purgeOldPresences();
+    await expirePauseRequests();
   });
 
   console.log('[cron] Cron jobs started');

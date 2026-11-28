@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return
         }
         Task {
-            await LocationMonitor.shared.confirmPresence(ruleId: ruleId)
+            await LocationMonitor.shared.confirmPresence(ruleId: ruleId, userInfo: userInfo)
             completionHandler(.newData)
         }
     }
@@ -127,7 +127,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // バックグラウンドで起こされずに確認できなかった場合に備え、タップ時にも確認する
         // （既に確認済みならサーバー側で無視される）
         if let ruleId = Self.locationCheckRuleId(from: userInfo) {
-            Task { await LocationMonitor.shared.confirmPresence(ruleId: ruleId) }
+            Task { await LocationMonitor.shared.confirmPresence(ruleId: ruleId, userInfo: userInfo) }
         }
         NotificationCenter.default.post(name: .pushNotificationReceived, object: nil, userInfo: userInfo)
         completionHandler()
