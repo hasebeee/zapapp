@@ -7,11 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		94A1B5CE2F9271010030B0E0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94A1B5CF2F9271010030B0E0 /* Assets.xcassets */; };
-		94A1B5C52F9270010030B0E0 /* ZapApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A1B5C62F9270010030B0E0 /* ZapApp.swift */; };
-		94A1B5C72F9270010030B0E0 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 94A1B5C82F9270010030B0E0 /* GoogleService-Info.plist */; };
 		94A1B5BD2F926A830030B0E0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 94A1B5BC2F926A830030B0E0 /* FirebaseAuth */; };
 		94A1B5BF2F926A890030B0E0 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 94A1B5BE2F926A890030B0E0 /* FirebaseMessaging */; };
+		94A1B5C52F9270010030B0E0 /* ZapApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A1B5C62F9270010030B0E0 /* ZapApp.swift */; };
+		94A1B5C72F9270010030B0E0 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 94A1B5C82F9270010030B0E0 /* GoogleService-Info.plist */; };
+		94A1B5CE2F9271010030B0E0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 94A1B5CF2F9271010030B0E0 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,18 +32,28 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		94A1B5C62F9270010030B0E0 /* ZapApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZapApp.swift; sourceTree = "<group>"; };
-		94A1B5C82F9270010030B0E0 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
-		94A1B5CF2F9271010030B0E0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		94A1B5532F9261BD0030B0E0 /* ZapApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ZapApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		94A1B5632F9261BF0030B0E0 /* ZapAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ZapAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		94A1B56D2F9261BF0030B0E0 /* ZapAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ZapAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		94A1B5C62F9270010030B0E0 /* ZapApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZapApp.swift; sourceTree = "<group>"; };
+		94A1B5C82F9270010030B0E0 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		94A1B5CF2F9271010030B0E0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		94A1B5552F9261BD0030B0E0 /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = App;
+			sourceTree = "<group>";
+		};
+		94A1B5662F9261BF0030B0E0 /* ZapAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ZapAppTests;
+			sourceTree = "<group>";
+		};
+		94A1B5702F9261BF0030B0E0 /* ZapAppUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ZapAppUITests;
 			sourceTree = "<group>";
 		};
 		94A1B5C92F9270010030B0E0 /* Models */ = {
@@ -59,16 +69,6 @@
 		94A1B5CB2F9270010030B0E0 /* Views */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Views;
-			sourceTree = "<group>";
-		};
-		94A1B5662F9261BF0030B0E0 /* ZapAppTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ZapAppTests;
-			sourceTree = "<group>";
-		};
-		94A1B5702F9261BF0030B0E0 /* ZapAppUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = ZapAppUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -448,7 +448,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = ZapApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
 				DEVELOPMENT_TEAM = ZP22DMY997;
 				ENABLE_PREVIEWS = YES;
@@ -463,7 +463,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.hasebeee.zapapp2;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -479,7 +479,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = ZapApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"Preview Content\"";
 				DEVELOPMENT_TEAM = ZP22DMY997;
 				ENABLE_PREVIEWS = YES;
@@ -494,7 +494,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.hasebeee.zapapp2;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
